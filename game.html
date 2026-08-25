@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>神秘复苏 - 游戏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span id="timeLabel" style="font-size:11px;color:#6a6a6a"></span>
+    <div class="nav">
+      <button onclick="go('inventory.html')">背包</button>
+      <button onclick="go('map.html')">地图</button>
+      <button onclick="go('shop.html')">商店</button>
+      <button onclick="go('encyclopedia.html')">图鉴</button>
+      <button onclick="toggleLog()">日志</button>
+      <button onclick="toggleStatus()">状态</button>
+    </div>
+  </div>
+  <div class="content">
+    <!-- 状态面板 -->
+    <div class="card" id="statusCard" style="display:none">
+      <h3>状态面板 <button class="btn small ghost" style="float:right" onclick="resetGame()">重新开始</button></h3>
+      <div class="stat-grid" id="statGrid"></div>
+      <div style="margin-top:10px">
+        <div style="font-size:11px;color:#6a6a6a;display:flex;justify-content:space-between">
+          <span>复苏程度</span><span id="revPct"></span>
+        </div>
+        <div class="bar red"><div id="revBar"></div></div>
+        <div style="font-size:11px;color:#6a6a6a;display:flex;justify-content:space-between;margin-top:6px">
+          <span>人性值</span><span id="humPct"></span>
+        </div>
+        <div class="bar" style="background:#1a1a1a"><div id="humBar" style="height:100%;background:linear-gradient(90deg,#0a5a2a,var(--green))"></div></div>
+      </div>
+    </div>
+
+    <!-- 日志面板 -->
+    <div class="card" id="logCard" style="display:none">
+      <h3>行动日志</h3>
+      <div id="logList" style="font-size:13px;line-height:1.8"></div>
+    </div>
+
+    <!-- 剧情 -->
+    <div class="story-box" id="storyBox"></div>
+
+    <!-- 选择 -->
+    <div class="choice-list" id="choiceList"></div>
+
+    <!-- 自定义输入 -->
+    <div id="customInputWrap" style="display:none;margin-top:10px">
+      <div style="display:flex;gap:8px">
+        <input class="input" id="customInput" placeholder="输入你的行动..." maxlength="120">
+        <button class="btn primary" onclick="doCustom()">确认</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+const Story = window.Story;
+const clsMap = {narration:"narr", system:"sys", dialogue:"dlg", info:"info", success:"good", danger:"bad", bad:"bad", warning:"warning"};
+
+function el(id){ return document.getElementById(id); }
+
+// ===== 初始化 =====
+function init(){
+  let st = G.load();
+  if(!st){ st = G.newGame(); }
+  if(!st.player.started){
+    el("storyBox").innerHTML = '<div class="sys">尚未创建角色</div><div class="narr">请先创建你的角色。</div>';
+    clearChoices();
+    addChoiceBtn("前往创建角色",()=>{window.location.href="create.html"});
+    return;
+  }
+  st.flags = st.flags||{};
+  renderStory();
+  renderStatus();
+  if(!st.flags.openingDone){
+    st.flags.openingDone = true;
+    addSeparator();
+    Story.openingScene().forEach(l=>addLine(l.text,l.t));
+    addSeparator();
+    openingChoices();
+    G.save();
+  }else{
+    if(!st.flags.inProgress){
+      defaultChoices();
+    }else{
+      defaultChoices();
+    }
+  }
+}
+
+// ===== 剧情渲染（持久化） =====
+function addLine(text, type){
+  if(!text) return;
+  if(!G.state.story) G.state.story=[];
+  G.state.story.push({t:type||"narration", text:text});
+  appendStoryDom(text, type);
+}
+function addSeparator(){
+  if(!G.state.story) G.state.story=[];
+  G.state.story.push({t:"hr", text:""});
+  const box = el("storyBox");
+  const d = document.createElement("div");
+  d.className="hr";
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+function appendStoryDom(text, type){
+  const box = el("storyBox");
+  const d = document.createElement("div");
+  d.className = clsMap[type]||"narr";
+  d.textContent = text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+function renderStory(){
+  const box = el("storyBox");
+  box.innerHTML="";
+  (G.state.story||[]).forEach(l=>{
+    if(l.t==="hr"){ const d=document.createElement("div"); d.className="hr"; box.appendChild(d); return; }
+    appendStoryDom(l.text,l.t);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+function clearChoices(){
+  el("choiceList").innerHTML="";
+  el("customInputWrap").style.display="none";
+}
+function addChoiceBtn(text, cb, primary){
+  const wrap = el("choiceList");
+  const b = document.createElement("button");
+  b.className = "choice-btn"+(primary?" primary":"");
+  b.innerHTML = text;
+  b.onclick = function(){ clearChoices(); cb(); };
+  wrap.appendChild(b);
+}
+function showCustomInput(){
+  el("customInputWrap").style.display="block";
+  const inp = el("customInput");
+  inp.value="";
+  inp.focus();
+}
+function doCustom(){
+  const v = el("customInput").value.trim();
+  if(!v) return;
+  clearChoices();
+  handleCustom(v);
+}
+function go(url){ G.save(); window.location.href = url; }
+function toggleStatus(){
+  const card = el("statusCard");
+  card.style.display = card.style.display==="none"?"block":"none";
+  renderStatus();
+}
+function toggleLog(){
+  const card = el("logCard");
+  const show = card.style.display==="none";
+  card.style.display = show?"block":"none";
+  if(show){
+    const logs = (G.state.log||[]).slice().reverse();
+    el("logList").innerHTML = logs.map(l=>`<div class="log-item"><span class="d">第${l.day}天</span>${l.msg}</div>`).join("") || '<div class="dim">暂无日志</div>';
+  }
+}
+function resetGame(){
+  if(confirm("确定重新开始吗？当前存档将被删除。")){
+    G.deleteSave();
+    window.location.href="create.html";
+  }
+}
+
+// ===== 状态面板 =====
+function renderStatus(){
+  const p = G.player;
+  const card = el("statusCard");
+  card.style.display="block";
+  const city = (window.CITY_DATA||{})[p.cityKey]||{name:"未知"};
+  const revS = G.revivalStage(p.revival);
+  const humS = G.humanityStage(p.humanity);
+  const eq = Object.entries(p.equipped).map(([s,id])=>`${G.getSlots()[s]}·${G.getItem(id).name}`).join("、")||"无";
+  const inv = Object.entries(p.inventory);
+  const invText = inv.length?inv.map(([id,q])=>`${G.getItem(id).name}×${q}`).join("、"):"无";
+  const encCount = Object.keys(p.flags.encountered||{}).length;
+
+  el("statGrid").innerHTML = `
+    <div class="stat-cell"><div class="k">姓名</div><div class="v">${p.name}</div></div>
+    <div class="stat-cell"><div class="k">身份</div><div class="v">${p.ghost?"驭鬼者":"普通高中生"}</div></div>
+    <div class="stat-cell"><div class="k">位置</div><div class="v">${city.name}</div></div>
+    <div class="stat-cell"><div class="k">驭鬼</div><div class="v ${p.ghost?'warning':''}">${p.ghost?`${p.ghost}(${p.ghostLevel})`:"无"}</div></div>
+    <div class="stat-cell"><div class="k">鬼域</div><div class="v">${p.ghostDomain?p.ghostDomain+"层":"无"}</div></div>
+    <div class="stat-cell"><div class="k">金钱</div><div class="v">¥${(p.money||0).toLocaleString()}</div></div>
+    <div class="stat-cell"><div class="k">鬼钱</div><div class="v warning">${p.ghostMoney||0}元</div></div>
+    <div class="stat-cell"><div class="k">黄金</div><div class="v">${p.gold||0}g</div></div>
+    <div class="stat-cell"><div class="k">时间</div><div class="v">第${p.day}天 ${p.timeSlot==="day"?"白天":"夜晚"}</div></div>
+    <div class="stat-cell"><div class="k">已遭遇</div><div class="v">${encCount} 种厉鬼</div></div>
+    <div class="stat-cell"><div class="k">装备</div><div class="v" style="font-size:11px">${eq}</div></div>
+    <div class="stat-cell" style="grid-column:1/-1"><div class="k">持有道具</div><div class="v" style="font-size:11px">${invText}</div></div>
+  `;
+  el("revPct").textContent = p.revival+"% · "+revS.name;
+  el("revBar").style.width = p.revival+"%";
+  el("humPct").textContent = p.humanity+"% · "+humS.name;
+  el("humBar").style.width = p.humanity+"%";
+  el("timeLabel").textContent = `第${p.day}天 ${p.timeSlot==="day"?"☀":"🌙"}`;
+
+  if(p.revival>=70){ el("revBar").style.background="linear-gradient(90deg,#7a1010,var(--red))"; }
+  else if(p.revival>=40){ el("revBar").style.background="linear-gradient(90deg,#8a4a00,var(--orange))"; }
+  else{ el("revBar").style.background="linear-gradient(90deg,#0a5a2a,var(--green))"; }
+}
+
+// ===== 开局选项 =====
+function openingChoices(){
+  addChoiceBtn("1. 点开那个神秘链接 / 帖子看看", ()=>{ exploreLink(); });
+  addChoiceBtn("2. 问身边的人最近有什么怪事", ()=>{ askAround(); });
+  addChoiceBtn("3. 收拾东西，准备离开", ()=>{ prepareLeave(); });
+  addChoiceBtn("4. 无视异常，照常生活", ()=>{ ignoreIt(); });
+}
+function prologueDone(){
+  G.player.flags.prologue = 1;
+  G.advanceTime(1);
+  addLine("夜色渐深。你隐隐觉得，有什么东西正在靠近。", "warning");
+  G.save();
+  renderStatus();
+  afterEncounter();
+}
+function exploreLink(){
+  addLine("你点开了那个链接。页面加载得很慢，屏幕泛着冷白的光。", "narration");
+  addLine("然后你看到了一行字：", "narration");
+  addLine("「如果你能看到这条消息，说明你已经被选中了。」", "danger");
+  addLine("窗外的灯光闪了一下。你抬起头，窗边似乎站着一个模糊的人影。", "bad");
+  G.player.flags.linkOpened = true;
+  prologueDone();
+}
+function askAround(){
+  const city = (window.CITY_DATA||{})[G.player.cityKey];
+  addLine(`你向身边的人打听${city?city.name:""}最近有没有怪事。`, "narration");
+  addLine("「别问了……最近晚上别出门。」对方脸色发白，压低声音说，「已经有好几个人失踪了。」", "dialogue");
+  addLine("他顿了顿，又补了一句：", "dialogue");
+  addLine("「而且，他们说……失踪的人，会在三天后的晚上自己走回来。但走回来的，已经不是人了。」", "danger");
+  prologueDone();
+}
+function prepareLeave(){
+  addLine("你决定先离开这个是非之地。", "narration");
+  addLine("但你刚走到门口，门却「咔哒」一声，自己锁上了。", "bad");
+  addLine("门缝里，渗进来一股浓重的、潮湿的寒意。", "danger");
+  prologueDone();
+}
+function ignoreIt(){
+  addLine("你选择无视这些异常，照常生活。", "narration");
+  addLine("但夜里，你总是睡不着。总觉得黑暗中有东西在注视着你。", "warning");
+  prologueDone();
+}
+
+// ===== 驭鬼 / 战斗 =====
+function maybeTriggerDanger(cb){
+  const p = G.player;
+  if(!p.ghost && p.flags.prologue && !p.flags.possessionDone){
+    p.flags.possessionDone = 1;
+    addSeparator();
+    addLine("入夜之后，你住的地方安静得不像话。", "narration");
+    addLine("你忽然听见身后响起脚步声——很轻，却一直跟着你。", "danger");
+    addLine("你猛地回头。走廊尽头的灯光下，立着一个模糊的人影。", "danger");
+    possessOrFight();
+  }else if(cb){ cb(); }
+}
+
+function possessOrFight(){
+  const p = G.player;
+  if(!p.ghost){
+    const ghost = G.rollGhost();
+    Story.possessionScene(ghost).forEach(l=>addLine(l.text,l.t));
+    p.ghost = ghost.name;
+    p.ghostLevel = ghost.level;
+    p.ghostDomain = ghost.domain;
+    p.revival = 10;
+    p.flags.encountered = p.flags.encountered||{};
+    p.flags.encountered[ghost.name] = ghost.level;
+    G.pushLog(`驾驭了 ${ghost.name}(${ghost.level})，复苏程度 10%`);
+    addSeparator();
+    addLine("你已成为驭鬼者。体内寄宿着一只厉鬼，它既是力量，也是催命符。", "warning");
+    addLine("你终于明白，为什么单鬼驭鬼者平均只能活3-6个月。", "danger");
+    G.save();
+    renderStatus();
+    afterEncounter();
+  }else{
+    const g = G.triggerRandomGhostEncounter();
+    encounterGhost(g);
+  }
+}
+
+function recordEncounter(g){
+  const p = G.player;
+  p.flags.encountered = p.flags.encountered||{};
+  if(!p.flags.encountered[g.name]) p.flags.encountered[g.name] = g.level;
+}
+
+function encounterGhost(g){
+  recordEncounter(g);
+  addSeparator();
+  addLine(`【遭遇厉鬼】${g.name}（${g.level}级）`, "system");
+  addLine(`杀人规律：${g.rule||"未知"}`, "info");
+  addLine(`规律漏洞：${g.hole||"未知"}`, "info");
+  addLine("阴冷的气息扑面而来，你必须做出选择。", "danger");
+  combatChoices(g);
+}
+
+function combatChoices(g){
+  const p = G.player;
+  addChoiceBtn("1. 使用鬼能力对抗", ()=>{
+    const res = G.resolveCombat(g);
+    Story.combatResultText(res,g).forEach(l=>addLine(l.text,l.t));
+    resolveAfterCombat(g,res);
+  });
+  addChoiceBtn("2. 尝试逃跑", ()=>{
+    if(G.chance(0.5)){
+      addLine("你拼命奔逃，竟真的甩开了它。", "success");
+      G.save(); afterEncounter();
+    }else{
+      addLine("你没能逃脱！", "bad");
+      G.addRevival(15,"对抗失败反噬");
+      if(G.player.revival>=100){ doDeath("被"+g.name+"杀死"); return; }
+      addLine("你勉强脱身，但受了重伤。复苏程度上升。", "warning");
+      G.save(); renderStatus(); afterEncounter();
+    }
+  });
+  const usable = Object.keys(p.inventory).filter(id=>(G.getItem(id).type==="消耗品"));
+  if(usable.length){
+    addChoiceBtn("3. 使用消耗道具（"+usable.map(id=>G.getItem(id).name).join("、")+"）", ()=>{
+      const id = usable[0];
+      G.useConsumable(id);
+      if(G.chance(0.7)){
+        addLine("道具发挥了作用，你摆脱了危机！", "good");
+      }else{
+        addLine("道具只是延缓了它的动作，你再次陷入险境。", "warning");
+        addLine("你终于还是没能完全脱身，勉强逃走了。", "danger");
+      }
+      G.save(); renderStatus(); afterEncounter();
+    });
+  }
+  addCustomInputQuick();
+}
+
+function resolveAfterCombat(g,res){
+  if(G.player.revival>=100){ doDeath("厉鬼复苏失控"); return; }
+  if(res.success){
+    addLine("你暂时安全了。", "good");
+  }else{
+    addLine("你带着伤逃走了。", "danger");
+  }
+  G.save();
+  renderStatus();
+  afterEncounter();
+}
+
+// ===== 探索 =====
+function doExplore(){
+  const ev = Story.exploreEvent();
+  addLine(ev.text, ev.type==="encounter"?"danger":"narration");
+  if(ev.type==="loot"){ G.addItem(ev.loot,1); addLine("你收起了这件东西。","success"); G.save(); afterEncounter(); }
+  else if(ev.type==="ghostmoney"){ addLine(`鬼钱收入增加：${G.player.ghostMoney}元。`,"success"); G.save(); renderStatus(); afterEncounter(); }
+  else if(ev.type==="merchant"){ merchantChoice(ev.merchantItem); }
+  else if(ev.type==="encounter"){ const g=G.triggerRandomGhostEncounter(); encounterGhost(g); }
+  else{ G.save(); afterEncounter(); }
+}
+
+function merchantChoice(itemId){
+  const item = G.getItem(itemId);
+  const price = item.price;
+  addChoiceBtn(`购买「${item.name}」（¥${price.toLocaleString()}）`, ()=>{
+    if(G.spendMoney(price)){
+      G.addItem(itemId,1);
+      addLine(`你买下了${item.name}。剩余金钱：¥${G.player.money.toLocaleString()}`, "success");
+      G.save(); renderStatus(); afterEncounter();
+    }else{
+      addLine("你钱不够。老头摇摇头，收起了东西。", "danger");
+      G.save(); afterEncounter();
+    }
+  });
+  addChoiceBtn("不买，离开", ()=>{ afterEncounter(); });
+}
+
+// ===== NPC 拜访 =====
+function npcVisit(){
+  const p = G.player;
+  const city = (window.CITY_DATA||{})[p.cityKey];
+  const names = (city&&city.npcs?city.npcs.split(/、|，|,|;/):[]).map(s=>s.trim()).filter(Boolean);
+  if(!names.length){
+    addLine("这里似乎没有可以拜访的人。", "narration");
+    afterEncounter();
+    return;
+  }
+  addSeparator();
+  addLine(`你在${city.name}拜访当地的人物。`, "narration");
+  addLine("人群中，有几个名字值得你留意。", "info");
+  names.forEach((n,i)=>{
+    addChoiceBtn(`${i+1}. ${n}`, ()=>{ npcInteract(n); });
+  });
+  addChoiceBtn("暂时不拜访", ()=>{ afterEncounter(); });
+}
+
+function npcInteract(nameRaw){
+  const clean = nameRaw.replace(/[()（）]/g,"");
+  const npc = (window.NPC_DATA||[]).find(x=>nameRaw.indexOf(x.name.split("(")[0])>=0);
+  const r = Math.random();
+  const p = G.player;
+  p.flags.npcMet = p.flags.npcMet||{};
+  p.flags.npcMet[clean] = 1;
+  if(npc){
+    addLine(`—— ${npc.name}（${npc.camp}·${npc.ghost}）`, "info");
+  }
+  if(r<0.3){
+    const amt = G.randInt(200,2000);
+    G.addMoney(amt);
+    addLine(`${clean}：「小兄弟，看你气色不太好，这些钱拿着应急。」`, "dialogue");
+    addLine(`你获得了 ¥${amt.toLocaleString()}。`, "success");
+  }else if(r<0.5 && npc){
+    addLine(`${npc.name}：「${npc.note}」`, "dialogue");
+    addLine("你获得了一些关于灵异世界的情报。", "info");
+  }else if(r<0.65){
+    G.addItem("hongZhi",1);
+    addLine(`${clean}塞给你一张叠好的红纸：「夜里贴床头，能保一时安稳。」`, "dialogue");
+    addLine("你获得了 红纸×1。", "success");
+  }else{
+    addLine(`${clean}望着你，欲言又止，最终只是叹了口气：「最近……不太平。自己小心。」`, "dialogue");
+  }
+  G.advanceTime(1);
+  G.save(); renderStatus(); afterEncounter();
+}
+
+// ===== 自定义行动 =====
+function handleCustom(v){
+  const low = v.toLowerCase();
+  const p = G.player;
+  if(low==="杨戬" || low==="yangjian"){
+    if(p.ghost){
+      addLine("【彩蛋】你念出了那个名字——「杨戬」。", "system");
+      addLine("「你呼唤了我的真名。我来了。所以——你安全了。但代价，你已经知晓。」", "dialogue");
+      addLine("一瞬间，所有厉鬼的压迫感消失了。但你身体里也空了。", "info");
+      p.ghost=null; p.ghostLevel=""; p.ghostDomain=0; p.revival=0;
+      p.inventory={}; p.equipped={};
+      addLine("你失去了所有灵异力量，变回普通人。所有道具清零。复苏归零。此彩蛋每局仅一次。", "warning");
+      G.pushLog("触发杨戬彩蛋");
+      G.save(); renderStatus(); afterEncounter();
+    }else{
+      addLine("你念出那个名字，但什么也没有发生。", "narration");
+      G.save(); afterEncounter();
+    }
+    return;
+  }
+  if(p.difficulty==="娱乐"){
+    const m1 = v.match(/^\/创造鬼\s+(.+?)\s+(S|A|B|C)\s+(.+)$/);
+    if(m1){
+      p.ghost = m1[1]; p.ghostLevel = m1[2]; p.ghostDomain = 5;
+      addLine(`【娱乐模式】你创造了厉鬼「${m1[1]}」（${m1[2]}级）。能力：${m1[3]}`, "success");
+      G.save(); renderStatus(); afterEncounter(); return;
+    }
+    const m2 = v.match(/^\/创造道具\s+(.+?)\s+(.+?)\s+(.+)$/);
+    if(m2){
+      G.addItem("renPiZhi",1);
+      addLine(`【娱乐模式】你创造了道具「${m2[1]}」（${m2[2]}）。功能：${m2[3]}`, "success");
+      G.save(); afterEncounter(); return;
+    }
+    if(low==="/娱乐模式"){
+      p.difficulty="娱乐"; p.revival=0;
+      addLine("已切换娱乐模式：无死亡、复苏锁定0%、可自由创造。", "success");
+      G.save(); renderStatus(); afterEncounter(); return;
+    }
+  }
+  addLine(`你选择了：${v}`, "narration");
+  G.advanceTime(1);
+  addLine(`时间流逝……第${G.player.day}天 ${G.player.timeSlot}。`, "info");
+  if(G.player.ghost && G.player.difficulty!=="娱乐"){
+    const gain = G.randInt(1,2);
+    G.addRevival(gain,"自然流逝");
+    if(G.player.revival>=100){ doDeath("厉鬼复苏失控"); return; }
+  }
+  G.save(); renderStatus();
+  const r = Math.random();
+  if(r<0.35 && G.player.ghost){
+    const g = G.triggerRandomGhostEncounter();
+    encounterGhost(g);
+  }else{
+    doExplore();
+  }
+}
+
+// ===== 通用行动 =====
+function afterEncounter(){
+  defaultChoices();
+}
+function defaultChoices(){
+  const p = G.player;
+  addChoiceBtn("🔍 继续探索", ()=>{
+    maybeTriggerDanger(()=>{ doExplore(); });
+  });
+  addChoiceBtn("🏠 回家休息", ()=>{
+    maybeTriggerDanger(()=>{
+      G.advanceTime(1);
+      addLine(`你回到家，度过了不安的一夜。第${G.player.day}天。`, "narration");
+      if(G.player.ghost && G.player.difficulty!=="娱乐"){
+        G.addRevival(G.randInt(1,2),"自然流逝");
+      }
+      if(G.player.revival>=100){ doDeath("厉鬼复苏失控"); return; }
+      G.save(); renderStatus(); afterEncounter();
+    });
+  });
+  addChoiceBtn("📍 前往其他城市", ()=>{ go("map.html"); });
+  addChoiceBtn("🎒 管理背包/装备", ()=>{ go("inventory.html"); });
+  const city = (window.CITY_DATA||{})[p.cityKey];
+  if(city && city.npcs){
+    addChoiceBtn("👥 拜访当地人物", ()=>{ npcVisit(); });
+  }
+  if(G.player.ghost){
+    addChoiceBtn("🕯 使用黄金尸油灯减缓复苏", ()=>{
+      if(G.hasItem("huangJinShiYouDeng")){
+        G.useConsumable("huangJinShiYouDeng");
+        G.save(); renderStatus(); afterEncounter();
+      }else{
+        addLine("你没有黄金尸油灯。可前往商店购买或总部领取。", "info");
+        afterEncounter();
+      }
+    });
+  }
+  addCustomInputQuick();
+}
+
+// ===== 死亡 =====
+function doDeath(reason){
+  G.player.alive=false;
+  Story.deathScene(reason).forEach(l=>addLine(l.text,l.t));
+  clearChoices();
+  addChoiceBtn("💀 重新开始", ()=>{ window.location.href="index.html"; }, true);
+  G.deleteSave();
+}
+
+// 暴露全局函数供 HTML onclick 使用
+window.go = go;
+window.doCustom = doCustom;
+window.toggleStatus = toggleStatus;
+window.toggleLog = toggleLog;
+window.resetGame = resetGame;
+
+init();
+})();
+</script>
+</body>
+</html>

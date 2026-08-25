@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>地图 - 神秘复苏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span style="font-size:12px;color:#6a6a6a">城市地图</span>
+    <div class="nav">
+      <button onclick="history.back()">返回游戏</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="page-title">城市地图</div>
+    <div class="page-sub" id="subInfo"></div>
+    <div class="card" id="cityList"></div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+
+function load(){
+  const st = G.load();
+  if(!st || !st.player || !st.player.started){
+    document.getElementById("subInfo").textContent = "尚未开始游戏";
+    return;
+  }
+  const p = st.player;
+  const current = (window.CITY_DATA||{})[p.cityKey];
+  document.getElementById("subInfo").textContent = `你当前位于：${current?current.name:"未知"}（${current?current.type:""}）`;
+  renderCities(p);
+}
+
+function renderCities(p){
+  const cities = window.CITY_DATA;
+  const groups = { "地级主城":[], "独立灵异村镇":[], "独立灵异建筑":[] };
+  Object.values(cities).forEach(c=>{ groups[c.type].push(c); });
+  let html = "";
+  Object.entries(groups).forEach(([gname,list])=>{
+    html += `<h3>${gname}（${list.length}处）</h3>`;
+    list.forEach(c=>{
+      const isHere = c.id===p.cityKey;
+      const stars = "★".repeat(c.diff)+"☆".repeat(5-c.diff);
+      const traveled = p.flags && p.flags.visited && p.flags.visited[c.id];
+      html += `<div class="city-card ${isHere?'sel':''}">
+        <div class="row1">
+          <span class="nm">${c.name} ${isHere?'（当前）':''}</span>
+          <span class="stars">${stars}</span>
+          ${traveled?`<span class="tag good">已到访</span>`:""}
+        </div>
+        <div class="desc">${c.desc}</div>
+        ${c.tip?`<div class="desc" style="color:#8b0000">注意：${c.tip}</div>`:""}
+        ${c.story?`<div class="desc" style="color:#6a6a6a">${c.story}</div>`:""}
+        ${isHere?'':`<button class="btn small" onclick="doTravel('${c.id}')">前往</button>`}
+      </div>`;
+    });
+  });
+  document.getElementById("cityList").innerHTML = html;
+}
+
+function doTravel(key){
+  const st = G.load();
+  const c = window.CITY_DATA[key];
+  const cost = 50 + (c.diff||1)*20;
+  if(st.player.money < cost){
+    alert(`前往${c.name}需要路费 ¥${cost}，你的钱不够。`);
+    return;
+  }
+  st.player.money -= cost;
+  st.player.cityKey = key;
+  st.player.flags = st.player.flags||{};
+  st.player.flags.visited = st.player.flags.visited||{};
+  st.player.flags.visited[key] = true;
+  G.advanceTime(1);
+  G.pushLog(`前往了${c.name}`);
+  G.save();
+  alert(`你来到了${c.name}。\n${c.desc}${c.story?'\n'+c.story:''}`);
+  load();
+}
+
+window.doTravel=doTravel;
+
+load();
+})();
+</script>
+</body>
+</html>

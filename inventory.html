@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>背包 - 神秘复苏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span style="font-size:12px;color:#6a6a6a">背包与装备</span>
+    <div class="nav">
+      <button onclick="history.back()">返回游戏</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="page-title">背包与装备</div>
+    <div class="page-sub" id="subInfo"></div>
+
+    <div class="card">
+      <h3>当前装备</h3>
+      <div id="equipList"></div>
+    </div>
+
+    <div class="card">
+      <h3>持有道具</h3>
+      <div id="invList"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+
+function load(){
+  const st = G.load();
+  if(!st || !st.player || !st.player.started){
+    document.getElementById("subInfo").textContent = "尚未开始游戏";
+    document.getElementById("equipList").innerHTML = '<div class="dim">无存档</div>';
+    document.getElementById("invList").innerHTML = '<div class="dim">无存档</div>';
+    return;
+  }
+  const p = st.player;
+  document.getElementById("subInfo").textContent = `${p.name} · 金钱 ¥${(p.money||0).toLocaleString()} · 鬼钱 ${p.ghostMoney||0}元 · 黄金 ${p.gold||0}g`;
+  renderEquip(p);
+  renderInv(p);
+}
+
+function slotLabel(s){ return G.getSlots()[s]||s; }
+
+function renderEquip(p){
+  const slots = G.getSlots();
+  let html = "";
+  Object.entries(slots).forEach(([s,label])=>{
+    const id = p.equipped[s];
+    const item = id?G.getItem(id):null;
+    html += `<div class="equip-row">
+      <div class="k" style="width:44px">${label}</div>
+      ${item?`<div class="eq-item">
+        <span class="nm">${item.name}</span>
+        <span class="d">${item.desc}</span>
+        ${item.effect?`<span class="d good">效果：${item.effect}</span>`:""}
+      </div>
+      <button class="btn small" onclick="doUnequip('${s}')">卸下</button>`
+      :`<div class="dim">空</div><span></span>`}
+    </div>`;
+  });
+  document.getElementById("equipList").innerHTML = html || '<div class="dim">无装备</div>';
+}
+
+function renderInv(p){
+  const entries = Object.entries(p.inventory||{});
+  if(!entries.length){
+    document.getElementById("invList").innerHTML = '<div class="dim">背包空空如也</div>';
+    return;
+  }
+  let html = "";
+  entries.forEach(([id,qty])=>{
+    const item = G.getItem(id);
+    const eqBtn = item.equip && item.type!=="消耗品"
+      ? `<button class="btn small" onclick="doEquip('${id}')">装备</button>` : "";
+    const useBtn = item.type==="消耗品"
+      ? `<button class="btn small" onclick="doUse('${id}')">使用</button>` : "";
+    const sellBtn = item.tradeable
+      ? `<button class="btn small ghost" onclick="doSell('${id}')">卖出 ¥${Math.floor((item.price||0)/2)}</button>` : "";
+    html += `<div class="inv-row">
+      <div class="inv-main">
+        <span class="nm">${item.name} <span class="qty">×${qty}</span></span>
+        <span class="d">${item.desc}</span>
+        ${item.effect?`<span class="d good">效果：${item.effect}</span>`:""}
+        ${item.side?`<span class="d bad">副作用：${item.side}</span>`:""}
+        ${item.counter?`<span class="d">克制：${item.counter}</span>`:""}
+      </div>
+      <div class="inv-actions">${eqBtn}${useBtn}${sellBtn}</div>
+    </div>`;
+  });
+  document.getElementById("invList").innerHTML = html;
+}
+
+function doEquip(id){
+  const st = G.load();
+  const res = G.equipItem(id);
+  G.save();
+  if(!res.ok) alert(res.msg);
+  load();
+}
+function doUnequip(slot){
+  G.load();
+  G.unequipItem(slot);
+  G.save();
+  load();
+}
+function doUse(id){
+  G.load();
+  const res = G.useConsumable(id);
+  G.save();
+  alert(res.msg);
+  load();
+}
+function doSell(id){
+  G.load();
+  const item = G.getItem(id);
+  const price = Math.floor((item.price||0)/2);
+  if(!G.removeItem(id,1)){ alert("卖出失败"); return; }
+  G.addMoney(price);
+  G.pushLog(`卖出了 ${item.name}，获得 ¥${price}`);
+  G.save();
+  alert(`你卖出了 ${item.name}，获得 ¥${price.toLocaleString()}`);
+  load();
+}
+
+window.doEquip=doEquip; window.doUnequip=doUnequip; window.doUse=doUse; window.doSell=doSell;
+
+load();
+})();
+</script>
+</body>
+</html>

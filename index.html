@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>神秘复苏 v1.4 - 灵异文字冒险</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="title-screen">
+  <div class="title">神秘复苏</div>
+  <div class="sub">MYSTERIOUS REVIVAL v1.4</div>
+  <div class="menu">
+    <button class="btn primary" onclick="newGameGo()">开始游戏</button>
+    <button class="btn" id="loadBtn" onclick="loadGameGo()" style="display:none">继续游戏</button>
+    <button class="btn" onclick="goEncy()">厉鬼图鉴</button>
+    <button class="btn" onclick="goAbout()">游戏说明</button>
+  </div>
+  <div class="credit">死亡是常态，驭鬼者。祝你好运。</div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+  if(window.Game && Game.hasSave()){
+    document.getElementById("loadBtn").style.display="block";
+    const st = Game.load();
+    if(st && st.player){
+      const city = (window.CITY_DATA||{})[st.player.cityKey]||{name:"未知"};
+      const info = document.createElement("div");
+      info.style.cssText="font-size:12px;color:#8a6d2f;margin-top:-4px;margin-bottom:10px";
+      info.textContent = `${st.player.name} · 第${st.player.day}天 · ${city.name}${st.player.ghost?" · 驭鬼者":""}`;
+      document.getElementById("loadBtn").parentNode.insertBefore(info, document.getElementById("loadBtn"));
+    }
+  }
+})();
+function newGameGo(){
+  window.location.href="create.html";
+}
+function loadGameGo(){
+  window.location.href="game.html?load=1";
+}
+function goEncy(){
+  window.location.href="encyclopedia.html";
+}
+function goAbout(){
+  window.location.href="about.html";
+}
+</script>
+</body>
+</html>

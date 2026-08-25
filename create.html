@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>角色创建 - 神秘复苏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span id="stepLabel" style="font-size:12px;color:#6a6a6a"></span>
+    <div class="nav">
+      <button class="back" onclick="history.back()">返回</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="page-title" id="pageTitle">创建你的角色</div>
+    <div class="page-sub">《神秘复苏》v1.4 · 依据运行手册规则 · 每一次游戏体验都是独一无二的</div>
+    <div id="body"></div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+const p = G.newGame().player;
+
+// 临时创建状态
+let creating = true;
+let step = 0;
+
+// 步骤数据
+const STEP_COUNT = 10;
+const STEPS = ["姓名","性别","出生城市","家庭状况","经济状况","性格特质","感情状况","灵异认知","难度选择","开局场景"];
+
+const FAMILIES = [
+  { name:"父母双全", good:"有情感支撑，精神状态稳定", bad:"成为驭鬼者后家人可能成为弱点" },
+  { name:"单亲家庭", good:"独立性强，更早成熟", bad:"情感缺失，易冲动" },
+  { name:"父母在外地", good:"自由度高，行动不受限制", bad:"缺乏情感依靠，孤独感强" },
+  { name:"父母双亡", good:"无牵无挂，行事果决", bad:"极度缺乏安全感，容易极端" },
+  { name:"特殊家庭", good:"家中有人从事特殊职业，或与灵异世界有隐约关联", bad:"—" }
+];
+const ECONOMY = [
+  { name:"贫寒", good:"吃苦耐劳，意志坚定", bad:"资源匮乏，社交受限", money:300 },
+  { name:"普通", good:"平衡发展，无经济压力", bad:"无特殊资源", money:2000 },
+  { name:"富裕", good:"资金充裕，人脉广泛", bad:"容易成为目标，缺乏危机意识", money:10000 },
+  { name:"极其富裕", good:"顶级资源，强大社会关系", bad:"树大招风，极易被灵异盯上", money:50000 }
+];
+const PERSONALITIES = [
+  { name:"冷静理智", d:"遇事不慌，善于分析。适合生存，但缺乏人情味。" },
+  { name:"热血冲动", d:"重情重义，敢于冒险。容易获得朋友，但也容易送命。" },
+  { name:"谨慎胆小", d:"惜命，遇事退缩。存活率高，但容易错失机缘。" },
+  { name:"幽默乐观", d:"苦中作乐，缓解压力。能调节团队气氛，但可能低估危险。" },
+  { name:"冷漠孤僻", d:"独来独往，不信任他人。生存能力强，但孤立无援。" },
+  { name:"善良正直", d:"愿意帮助他人。容易获得信任和帮助，但也容易被利用。" },
+  { name:"自私利己", d:"优先保全自己。生存率较高，但树敌多。" },
+  { name:"坚韧不屈", d:"越挫越勇，绝不放弃。后期潜力巨大。" }
+];
+const RELATIONSHIPS = [
+  { name:"单身", good:"无牵挂，行动自由", bad:"缺乏情感支撑" },
+  { name:"有暗恋对象", good:"有情感动力", bad:"可能因对方陷入危险" },
+  { name:"有男女朋友", good:"有稳定情感支持", bad:"恋人是致命弱点，可能被灵异利用" },
+  { name:"刚分手", good:"心理承受力增强", bad:"情绪不稳定，容易做出错误判断" }
+];
+const AWARENESS = [
+  { name:"一无所知", d:"完全不信鬼怪，认为是都市传说。默认选项。" },
+  { name:"略知一二", d:"听过一些都市传说，看过论坛帖子，半信半疑。" },
+  { name:"有所怀疑", d:"亲身经历过难以解释的现象，开始相信灵异存在。" },
+  { name:"知道真相", d:"家人或朋友是驭鬼者，知道灵异真实存在。（高难度，改变开局剧情走向）" }
+];
+const DIFFICULTIES = [
+  { name:"休闲模式", d:"低难度。灵异频率低，初始遭遇C级，道具相对容易获取，死亡率约30-50%。", tag:"新手推荐" },
+  { name:"标准模式", d:"中等难度。灵异频率中等，初始遭遇C-B级，死亡率约50-70%。", tag:"经验玩家" },
+  { name:"噩梦模式", d:"高难度。灵异频率高，初始遭遇B-A级，道具稀缺，死亡率约80-95%。", tag:"挑战" },
+  { name:"地狱模式", d:"极高难度。A级保底大概率S级，道具几乎无，死亡率95%以上，解锁隐藏剧情线。", tag:"硬核" },
+  { name:"娱乐模式", d:"无限创造模式。无死亡、复苏锁定0%、可自由创造厉鬼和道具、NPC全友好。", tag:"自由" }
+];
+const SCENES = [
+  { name:"学校", d:"直接接触大量同学，触发校园灵异事件，结识关键人物。适合大多数玩家。" },
+  { name:"家里", d:"从日常生活切入，节奏较慢。适合喜欢沉浸式体验的玩家。" }
+];
+
+function render(){
+  const el = document.getElementById("body");
+  document.getElementById("stepLabel").textContent = `第 ${step+1}/${STEP_COUNT} 步 · ${STEPS[step]}`;
+  document.getElementById("pageTitle").textContent = STEPS[step];
+  switch(step){
+    case 0: renderName(el); break;
+    case 1: renderGender(el); break;
+    case 2: renderCity(el); break;
+    case 3: renderFamily(el); break;
+    case 4: renderEconomy(el); break;
+    case 5: renderPersonality(el); break;
+    case 6: renderRelationship(el); break;
+    case 7: renderAwareness(el); break;
+    case 8: renderDifficulty(el); break;
+    case 9: renderScene(el); break;
+  }
+}
+
+function next(){ step++; render(); }
+function prev(){ if(step>0){ step--; render(); } }
+
+// ===== 1 姓名 =====
+function renderName(el){
+  el.innerHTML = `
+    <div class="card">
+      <p class="dim">你可以自定义名字，也可以使用随机名字。</p>
+      <div style="height:12px"></div>
+      <input id="nameInput" class="input" placeholder="输入你的名字..." maxlength="10" value="${p.name||''}">
+      <div style="height:12px"></div>
+      <button class="btn" onclick="setRandomName()">🎲 随机名字</button>
+      <div style="height:16px"></div>
+      <button class="btn primary btn-block" id="nameNext" onclick="doNameNext()">下一步</button>
+    </div>
+  `;
+  const inp = document.getElementById("nameInput");
+  inp.focus();
+  inp.onkeydown = e => { if(e.key==="Enter") doNameNext(); };
+}
+function setRandomName(){
+  const male = ["林默","陈阳","赵宇","周凡","吴邪","郑浩","孙毅","钱磊"];
+  const female = ["苏晓","林雪","陈雨","赵月","周婷","吴梦","郑雪","钱佳"];
+  const arr = p.gender==="女" ? female : (Math.random()<0.5?male:female);
+  document.getElementById("nameInput").value = arr[Math.floor(Math.random()*arr.length)];
+}
+function doNameNext(){
+  const v = document.getElementById("nameInput").value.trim();
+  if(!v){ document.getElementById("nameNext").textContent="请输入名字"; return; }
+  p.name = v; next();
+}
+
+// ===== 2 性别 =====
+function renderGender(el){
+  el.innerHTML = `
+    <div class="opt-grid">
+      <div class="opt" onclick="selGender('男')"><span class="t">♂ 男</span></div>
+      <div class="opt" onclick="selGender('女')"><span class="t">♀ 女</span></div>
+    </div>
+  `;
+}
+function selGender(g){ p.gender=g; next(); }
+
+// ===== 3 城市 =====
+let citySel = null;
+function renderCity(el){
+  citySel = p.cityKey;
+  const cities = window.CITY_DATA;
+  const groups = { "地级主城":[], "独立灵异村镇":[], "独立灵异建筑":[] };
+  Object.values(cities).forEach(c=>{ groups[c.type].push(c); });
+  let html = `
+    <div class="card">
+      <div class="dim" style="margin-bottom:8px">选择出生城市（共28个）。敲门鬼事件仅在大昌市触发，其他城市触发各自专属灵异事件。</div>
+      <div class="dim" style="margin-bottom:12px;color:#8b0000">★难度：★=轻松 ★★★★★=极难</div>
+    </div>`;
+  Object.entries(groups).forEach(([gname,list])=>{
+    html += `<div class="card"><h3>${gname}（${list.length}处）</h3>`;
+    list.forEach(c=>{
+      const stars = "★".repeat(c.diff)+"☆".repeat(5-c.diff);
+      html += `<div class="city-card" data-city="${c.id}" onclick="selCity('${c.id}')">
+        <div class="row1">
+          <span class="nm">${c.name}</span>
+          <span class="stars">${stars}</span>
+          ${c.tip?`<span class="tag warn">${c.tip}</span>`:""}
+          <span class="type">${c.type}</span>
+        </div>
+        <div class="desc">${c.desc} ${c.story}</div>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+  html += `<button class="btn primary btn-block" onclick="doCityNext()">下一步</button>`;
+  el.innerHTML = html;
+  // 高亮已选
+  if(citySel){
+    const card = el.querySelector(`.city-card[data-city="${citySel}"]`);
+    if(card) card.classList.add("sel");
+  }
+}
+function selCity(id){
+  citySel = id;
+  document.querySelectorAll(".city-card").forEach(c=>c.classList.remove("sel"));
+  document.querySelector(`.city-card[data-city="${id}"]`).classList.add("sel");
+}
+function doCityNext(){
+  if(!citySel){ alert("请选择一个城市"); return; }
+  p.cityKey = citySel;
+  next();
+}
+
+// ===== 4 家庭 =====
+function renderFamily(el){
+  let html = `<div class="card">`;
+  FAMILIES.forEach((f,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selFamily(${i})">
+      <span class="t">${i+1}. ${f.name}</span>
+      <div class="d">优势：${f.good}</div>
+      <div class="d" style="color:#8b0000">劣势：${f.bad}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+function selFamily(i){ p.family = FAMILIES[i].name; next(); }
+
+// ===== 5 经济 =====
+function renderEconomy(el){
+  let html = `<div class="card">`;
+  ECONOMY.forEach((e,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selEconomy(${i})">
+      <span class="t">${i+1}. ${e.name}</span> <span class="tag good">初始 ¥${e.money.toLocaleString()}</span>
+      <div class="d">优势：${e.good}</div>
+      <div class="d" style="color:#8b0000">劣势：${e.bad}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+function selEconomy(i){ p.economy = ECONOMY[i].name; p.money = ECONOMY[i].money; next(); }
+
+// ===== 6 性格 =====
+function renderPersonality(el){
+  let html = `<div class="card"><p class="dim">可选1-2项核心特质。</p><div style="height:8px"></div>`;
+  PERSONALITIES.forEach((o,i)=>{
+    const sel = p.personality.includes(o.name);
+    html += `<div class="opt ${sel?'sel':''}" style="margin-bottom:8px" onclick="togglePersonality(${i})">
+      <span class="t">${i+1}. ${o.name}</span>
+      <div class="d">${o.d}</div>
+    </div>`;
+  });
+  html += `<div style="height:12px"></div>
+    <button class="btn primary btn-block" onclick="doPersonalityNext()">下一步（已选 ${p.personality.length} 项）</button>
+    <div class="dim" style="margin-top:6px;font-size:12px">已选：${p.personality.length?p.personality.join("、"):"无"}</div>
+    </div>`;
+  el.innerHTML = html;
+}
+function togglePersonality(i){
+  const name = PERSONALITIES[i].name;
+  if(p.personality.includes(name)){
+    p.personality = p.personality.filter(x=>x!==name);
+  }else{
+    if(p.personality.length>=2) return;
+    p.personality.push(name);
+  }
+  renderPersonality(el());
+  function el(){ return document.getElementById("body"); }
+}
+function doPersonalityNext(){
+  if(p.personality.length===0){ alert("请至少选择一项性格特质"); return; }
+  next();
+}
+
+// ===== 7 感情 =====
+function renderRelationship(el){
+  let html = `<div class="card">`;
+  RELATIONSHIPS.forEach((r,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selRelationship(${i})">
+      <span class="t">${i+1}. ${r.name}</span>
+      <div class="d">优势：${r.good}</div>
+      <div class="d" style="color:#8b0000">劣势：${r.bad}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+function selRelationship(i){ p.relationship = RELATIONSHIPS[i].name; next(); }
+
+// ===== 8 认知 =====
+function renderAwareness(el){
+  let html = `<div class="card">`;
+  AWARENESS.forEach((a,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selAwareness(${i})">
+      <span class="t">${i+1}. ${a.name}</span>
+      <div class="d">${a.d}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+function selAwareness(i){ p.awareness = AWARENESS[i].name; next(); }
+
+// ===== 9 难度 =====
+function renderDifficulty(el){
+  let html = `<div class="card">`;
+  DIFFICULTIES.forEach((d,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selDifficulty(${i})">
+      <span class="t">${i+1}. ${d.name}</span> ${d.tag?`<span class="tag ${i<2?'good':i===4?'warn':'bad'}">${d.tag}</span>`:""}
+      <div class="d">${d.d}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+function selDifficulty(i){
+  p.difficulty = DIFFICULTIES[i].name;
+  if(p.difficulty==="娱乐"){ alert("娱乐模式为无限创造模式：无死亡、复苏锁定0%、可自由创造厉鬼和道具。"); }
+  next();
+}
+
+// ===== 10 场景 =====
+function renderScene(el){
+  let html = `<div class="card">`;
+  SCENES.forEach((s,i)=>{
+    html += `<div class="opt" style="margin-bottom:8px" onclick="selScene(${i})">
+      <span class="t">${s.name}</span>
+      <div class="d">${s.d}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  html += `<div class="card">
+    <h3>确认你的角色</h3>
+    <div style="font-size:13px;line-height:1.9">
+      姓名：${p.name}<br>
+      性别：${p.gender}<br>
+      出生城市：${(window.CITY_DATA[p.cityKey]||{}).name||""}<br>
+      家庭状况：${p.family}<br>
+      经济状况：${p.economy}（初始 ¥${p.money.toLocaleString()}）<br>
+      性格：${p.personality.join("、")}<br>
+      感情：${p.relationship}<br>
+      灵异认知：${p.awareness}<br>
+      难度：${p.difficulty}
+    </div>
+    <div style="height:12px"></div>
+    <button class="btn primary btn-block" onclick="finishCreate()">✅ 确认创建，开始游戏</button>
+  </div>`;
+  el.innerHTML = html;
+}
+function selScene(i){
+  p.scene = i===0?"school":"home";
+  renderScene(document.getElementById("body"));
+}
+function finishCreate(){
+  if(!p.scene){ p.scene="school"; }
+  p.started = true;
+  p.flags = p.flags||{};
+  G.pushLog("角色创建完成，游戏开始");
+  if(G.save()){
+    window.location.href = "game.html";
+  }else{
+    alert("存档失败，请检查浏览器存储权限");
+  }
+}
+
+// 暴露给 onclick
+window.setRandomName=setRandomName; window.doNameNext=doNameNext;
+window.selGender=selGender; window.selCity=selCity; window.doCityNext=doCityNext;
+window.selFamily=selFamily; window.selEconomy=selEconomy;
+window.togglePersonality=togglePersonality; window.doPersonalityNext=doPersonalityNext;
+window.selRelationship=selRelationship; window.selAwareness=selAwareness;
+window.selDifficulty=selDifficulty; window.selScene=selScene; window.finishCreate=finishCreate;
+
+render();
+})();
+</script>
+</body>
+</html>

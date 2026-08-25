@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>图鉴 - 神秘复苏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span style="font-size:12px;color:#6a6a6a">图鉴</span>
+    <div class="nav">
+      <button onclick="history.back()">返回</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="page-title">灵异图鉴</div>
+    <div class="tabbar">
+      <button class="tab active" id="tab-ghost" onclick="switchTab('ghost')">厉鬼</button>
+      <button class="tab" id="tab-item" onclick="switchTab('item')">道具</button>
+      <button class="tab" id="tab-level" onclick="switchTab('level')">危险分级</button>
+      <button class="tab" id="tab-minsu" onclick="switchTab('minsu')">民国七老</button>
+    </div>
+    <div id="ghostTab"></div>
+    <div id="itemTab" style="display:none"></div>
+    <div id="levelTab" style="display:none"></div>
+    <div id="minsuTab" style="display:none"></div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+
+function switchTab(t){
+  ["ghost","item","level","minsu"].forEach(x=>{
+    document.getElementById(x+"Tab").style.display = x===t?"block":"none";
+    document.getElementById("tab-"+x).classList.toggle("active", x===t);
+  });
+}
+
+function renderGhosts(){
+  const order = {C:0,B:1,A:2,S:3};
+  const st = G.load();
+  const enc = (st&&st.player&&st.player.flags&&st.player.flags.encountered)||{};
+  const ghosts = Object.values(window.GHOST_DATA||{}).sort((a,b)=>(order[a.level]||4)-(order[b.level]||4));
+  const grouped = {};
+  ghosts.forEach(g=>{ (grouped[g.level]=grouped[g.level]||[]).push(g); });
+  let html = "";
+  ["C","B","A","S"].forEach(lv=>{
+    const list = grouped[lv];
+    if(!list) return;
+    html += `<div class="card"><h3>${lv}级厉鬼（${list.length}只）</h3>`;
+    list.forEach(g=>{
+      const met = enc[g.name];
+      html += `<div class="ghost-entry">
+        <div class="ghead"><span class="nm">${g.name}</span><span class="tag lv-${g.level}">${g.level}</span>${met?`<span class="tag good">已遭遇</span>`:""}</div>
+        <div class="d">能力：${g.ability||"未知"}</div>
+        <div class="d bad">杀人规律：${g.rule||"未知"}</div>
+        <div class="d good">规律漏洞：${g.hole||"未知"}</div>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+  const metCount = Object.keys(enc).length;
+  document.getElementById("ghostTab").innerHTML = (metCount?`<div class="page-sub">已遭遇 ${metCount} 种厉鬼</div>`:"") + (html || '<div class="dim">暂无数据</div>');
+}
+
+function renderItems(){
+  const cats = { "依附型":"依附型智能灵异道具", "载体型":"载体型厉鬼容器", "作战型":"可重复使用作战/防御灵异道具", "防御型":"防御道具", "消耗品":"一次性消耗灵异道具", "特殊型":"特殊灵异道具", "科研型":"科研灵异道具", "材质":"天然灵异压制材质" };
+  let html = "";
+  Object.entries(cats).forEach(([type,label])=>{
+    const list = Object.values(window.ITEM_DATA).filter(it=>it.type===type);
+    if(!list.length) return;
+    html += `<div class="card"><h3>${label}（${list.length}件）</h3>`;
+    list.forEach(it=>{
+      html += `<div class="ghost-entry">
+        <div class="ghead"><span class="nm">${it.name}</span>${it.ghostPrice?`<span class="tag warn">鬼街 ${it.ghostPrice}元鬼钱</span>`:""}</div>
+        <div class="d">${it.desc}</div>
+        ${it.effect?`<div class="d good">效果：${it.effect}</div>`:""}
+        ${it.side?`<div class="d bad">副作用：${it.side}</div>`:""}
+      </div>`;
+    });
+    html += `</div>`;
+  });
+  document.getElementById("itemTab").innerHTML = html;
+}
+
+function renderLevels(){
+  const lv = {
+    C:"局部型·低危灵异，危害范围小，可被普通灵异手段压制。",
+    B:"区域型·中危灵异，能影响一座街区，需要专业驭鬼者处理。",
+    A:"大型·高危灵异，可覆盖一整个城市，是重点收容对象。",
+    S:"顶尖·极危灵异，可覆盖多座城市甚至国家级灾难，只有顶尖驭鬼者或异类才能应对。"
+  };
+  let html = "";
+  Object.entries(lv).forEach(([k,v])=>{
+    const list = Object.values(window.GHOST_DATA).filter(g=>g.level===k);
+    html += `<div class="card"><h3>${k}级 · ${v}</h3><div class="dim">收录${list.length}只</div></div>`;
+  });
+  document.getElementById("levelTab").innerHTML = html;
+}
+
+function renderMinsu(){
+  const ql = window.QI_LAO;
+  let html = "";
+  if(ql && ql.length){
+    html += `<div class="card"><h3>民国七老</h3>`;
+    ql.forEach(o=>{
+      html += `<div class="ghost-entry">
+        <div class="ghead"><span class="nm">${o.name}</span><span class="tag warn">${o.ghost||"民国七老"}</span></div>
+        <div class="d">${o.desc||""}</div>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  document.getElementById("minsuTab").innerHTML = html || '<div class="dim">暂无数据</div>';
+}
+
+window.switchTab=switchTab;
+
+renderGhosts(); renderItems(); renderLevels(); renderMinsu();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>商店 - 神秘复苏</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <span class="logo">神秘复苏</span>
+    <span style="font-size:12px;color:#6a6a6a">商店</span>
+    <div class="nav">
+      <button onclick="history.back()">返回游戏</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="page-title">商店</div>
+    <div class="page-sub" id="subInfo"></div>
+
+    <div class="card">
+      <h3>路边摊（现实货币 ¥）</h3>
+      <p class="dim">戴草帽的老头守着他的摊位，昏暗的灯光下摆着一些灵异物件。</p>
+      <div id="moneyShop"></div>
+    </div>
+
+    <div class="card">
+      <h3>鬼街（鬼钱交易）</h3>
+      <p class="dim">太平古镇深处的鬼街只在深夜显现。这里的交易用的是鬼钱——三元、五元、七元的冥币。</p>
+      <div id="ghostShop"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/data-ghosts.js"></script>
+<script src="js/data-items.js"></script>
+<script src="js/data-cities.js"></script>
+<script src="js/game.js"></script>
+<script src="js/story.js"></script>
+<script>
+(function(){
+"use strict";
+const G = window.Game;
+
+function load(){
+  const st = G.load();
+  if(!st || !st.player || !st.player.started){
+    document.getElementById("subInfo").textContent = "尚未开始游戏";
+    return;
+  }
+  const p = st.player;
+  document.getElementById("subInfo").textContent = `${p.name} · 金钱 ¥${(p.money||0).toLocaleString()} · 鬼钱 ${p.ghostMoney||0}元`;
+  renderMoneyShop(p);
+  renderGhostShop(p);
+}
+
+function renderMoneyShop(p){
+  const tradeable = Object.values(window.ITEM_DATA).filter(it=>it.tradeable && it.price>0);
+  let html = "";
+  tradeable.forEach(it=>{
+    const owned = p.inventory[it.id]||0;
+    html += `<div class="inv-row">
+      <div class="inv-main">
+        <span class="nm">${it.name} ${owned?`<span class="qty">持有×${owned}</span>`:""}</span>
+        <span class="d">${it.desc}</span>
+        ${it.effect?`<span class="d good">效果：${it.effect}</span>`:""}
+      </div>
+      <div class="inv-actions">
+        <span class="price">¥${it.price.toLocaleString()}</span>
+        <button class="btn small" onclick="doBuyMoney('${it.id}')">购买</button>
+      </div>
+    </div>`;
+  });
+  document.getElementById("moneyShop").innerHTML = html || '<div class="dim">摊位上空无一物</div>';
+}
+
+function renderGhostShop(p){
+  const gItems = Object.values(window.ITEM_DATA).filter(it=>it.ghostPrice);
+  if(!gItems.length){
+    document.getElementById("ghostShop").innerHTML = '<div class="dim">鬼街深处弥漫着浓雾，暂时看不到商品。</div>';
+    return;
+  }
+  let html = "";
+  gItems.forEach(it=>{
+    const owned = p.inventory[it.id]||0;
+    html += `<div class="inv-row">
+      <div class="inv-main">
+        <span class="nm">${it.name} ${owned?`<span class="qty">持有×${owned}</span>`:""}</span>
+        <span class="d">${it.desc}</span>
+      </div>
+      <div class="inv-actions">
+        <span class="price ghost-price">${it.ghostPrice}元鬼钱</span>
+        <button class="btn small" onclick="doBuyGhost('${it.id}')">购买</button>
+      </div>
+    </div>`;
+  });
+  document.getElementById("ghostShop").innerHTML = html;
+}
+
+function doBuyMoney(id){
+  G.load();
+  const item = G.getItem(id);
+  if(!G.spendMoney(item.price)){ alert("金钱不足！"); return; }
+  G.addItem(id,1);
+  G.pushLog(`购买了 ${item.name}，花费 ¥${item.price}`);
+  G.save();
+  load();
+}
+function doBuyGhost(id){
+  G.load();
+  const item = G.getItem(id);
+  if((G.player.ghostMoney||0) < item.ghostPrice){ alert("鬼钱不足！鬼钱可从鬼街、卖货郎或特定事件获得。"); return; }
+  G.player.ghostMoney -= item.ghostPrice;
+  G.addItem(id,1);
+  G.pushLog(`用 ${item.ghostPrice}元鬼钱购买了 ${item.name}`);
+  G.save();
+  load();
+}
+
+window.doBuyMoney=doBuyMoney; window.doBuyGhost=doBuyGhost;
+
+load();
+})();
+</script>
+</body>
+</html>
